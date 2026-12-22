@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Anchored follow-ups",
+    "description": "Select text in a finalized assistant answer to ask a follow-up. Each follow-up opens as an independent branch in the right sidebar and gets a clickable numbered marker beside the passage. Follow up inside a branch to nest further; the top Follow-ups view shows the whole tree. Follow-ups never modify the main conversation."
+  }
+}
