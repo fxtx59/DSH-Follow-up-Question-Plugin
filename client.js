@@ -980,9 +980,18 @@ window.__ModuleLoader__.load({
               patchDraft(conversationId, { prepared: true })
             }
             if (childId === null || childId === undefined) {
-              const forkOptions = { sessionId: conversationId, atSeq: forkSeq }
-              if (isTopLevel) forkOptions.origin = 'side'
-              childId = await ctx.sessions.fork(forkOptions)
+              if (isTopLevel) {
+                const forked = await request('fork', {
+                  method: 'POST',
+                  body: JSON.stringify({ sourceSessionId: conversationId, atSeq: forkSeq }),
+                })
+                if (typeof forked.sessionId !== 'string' || forked.sessionId === '') {
+                  throw new Error('anchored follow-up fork did not return a session id')
+                }
+                childId = forked.sessionId
+              } else {
+                childId = await ctx.sessions.fork({ sessionId: conversationId, atSeq: forkSeq })
+              }
               title = t('branchTitlePrefix') + ' ' + label
                 + ' · ' + truncate(normalize(draft.quote), 28)
               patchDraft(conversationId, { branchSessionId: childId, branchTitle: title })
@@ -1161,11 +1170,9 @@ window.__ModuleLoader__.load({
           const hero = shellPhase === 'blank' && (session.openState === 'open' || summaryBlank === true)
           const phase = settling ? 'settling' : hero ? 'hero' : 'active'
           const onWorkspaceSelected = (workspaceId, adopt) => {
-            try {
-              ctx.get('uiWorkspace')?.openWorkspace?.(workspaceId, adopt)
-            } catch {
-              // A branch already owns its workspace; selection here is only a fallback.
-            }
+            const uiWorkspace = ctx.get('uiWorkspace')
+            if (uiWorkspace === undefined) return Promise.resolve()
+            return uiWorkspace.openWorkspace(workspaceId, adopt)
           }
           return renderFactorySlot('conversation.content', {
             variant: 'embedded', phase, hero, onWorkspaceSelected,

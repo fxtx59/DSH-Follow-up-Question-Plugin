@@ -136,7 +136,7 @@ const domainSpec = {
   },
 }
 
-export const inject = ['connection', 'storageDomain']
+export const inject = ['connection', 'storageDomain', 'sessionController']
 
 function json(value, status = 200) {
   return Response.json(value, {
@@ -274,6 +274,41 @@ export async function apply(ctx) {
       return json({ ok: false, error: errorMessage(error) }, 400)
     }
   }
+
+  /**
+   * Create a top-level branch as a side conversation through the Host fork
+   * API. This preserves the exact completed-turn cut chosen by the Client and
+   * records the side origin that Client-side session.fork no longer accepts.
+   */
+  const forkTopLevelBranch = async (request) => {
+    try {
+      const input = await readJson(request)
+      if (typeof input !== 'object' || input === null || Array.isArray(input)) {
+        throw new TypeError('request body must be an object')
+      }
+      for (const key of Object.keys(input)) {
+        if (key !== 'sourceSessionId' && key !== 'atSeq') {
+          throw new TypeError(`unknown fork input field: ${key}`)
+        }
+      }
+      const sourceSessionId = validateString(input.sourceSessionId, 'sourceSessionId')
+      const atSeq = validateInteger(input.atSeq, 'atSeq', 0)
+      const { sessionId } = await ctx.sessionController.forkSession(sourceSessionId, () => ({
+        cut: { kind: 'exact', seq: atSeq },
+        meta: { origin: 'side', parentSession: sourceSessionId },
+      }))
+      return json({ ok: true, sessionId })
+    } catch (error) {
+      return json({ ok: false, error: errorMessage(error) }, 400)
+    }
+  }
+
+  ctx.effect(() => ctx.connection.fetch.register({
+    path: '/api/anchored-followups.fork',
+    methods: ['POST'],
+    requestBody: 'buffered',
+    fetch: forkTopLevelBranch,
+  }), 'anchored-followups: fork route')
 
   ctx.effect(() => ctx.connection.fetch.register({
     path: '/api/anchored-followups.list',
